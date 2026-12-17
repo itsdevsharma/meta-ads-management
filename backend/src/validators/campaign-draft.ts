@@ -1,0 +1,12 @@
+import { z } from 'zod';
+export const objectives=['OUTCOME_AWARENESS','OUTCOME_TRAFFIC','OUTCOME_ENGAGEMENT','OUTCOME_LEADS','OUTCOME_APP_PROMOTION','OUTCOME_SALES'] as const;
+export const specialCategories=['HOUSING','EMPLOYMENT','CREDIT','ISSUES_ELECTIONS_POLITICS'] as const;
+const short=(max:number)=>z.string().trim().max(max).default('');
+const optionalUrl=short(2048).refine(value=>{if(!value)return true;try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password;}catch{return false;}},'Invalid destination URL');
+const budget=z.object({type:z.enum(['daily','lifetime']),amountMinor:z.number().int().min(1).max(1e12)}).strict().nullable();
+const ad=z.object({name:short(200),headline:short(255),primaryText:short(2000),destinationUrl:optionalUrl}).strict();
+const adset=z.object({name:short(200),budget,ads:z.array(ad).max(20)}).strict();
+export const campaignConfiguration=z.object({name:z.string().trim().min(1).max(200),objective:z.enum(objectives),specialAdCategories:z.array(z.enum(specialCategories)).max(4).refine(items=>new Set(items).size===items.length,'Duplicate categories'),campaignBudget:budget,adsets:z.array(adset).max(20)}).strict().superRefine((value,ctx)=>{if(value.campaignBudget&&value.adsets.some(s=>s.budget))ctx.addIssue({code:'custom',message:'Choose campaign or ad-set budgets, not both'});});
+export const createCampaignDraftSchema=z.object({accountId:z.string().regex(/^[0-9a-fA-F]{24}$/),configuration:campaignConfiguration}).strict();
+export const updateCampaignDraftSchema=z.object({revision:z.number().int().positive(),configuration:campaignConfiguration}).strict();
+export type CampaignConfiguration=z.infer<typeof campaignConfiguration>;

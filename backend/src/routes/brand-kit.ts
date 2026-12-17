@@ -1,0 +1,16 @@
+import { Router,type Request,type Response,type NextFunction } from 'express';
+import { z } from 'zod';
+import { requireAuth,requireWorkspace,requireRole } from '../middleware/auth.js';
+import { brandKitSchema,updateBrandKitSchema } from '../validators/brand-kit.js';
+import * as service from '../services/brand-kit.js';
+import { AppError } from '../utils/errors.js';
+const router=Router();const base='/v1/workspaces/:workspaceId/brand-kits';const access=[requireAuth,requireWorkspace,requireRole('business_owner')];const id=z.string().regex(/^[a-fA-F0-9]{24}$/);
+const wrap=(fn:(req:Request,res:Response)=>Promise<void>)=>(req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};
+const ctx=(req:Request)=>({workspace:String(req.workspaceId),user:req.auth!.userId,requestId:req.requestId});
+router.get(base,...access,wrap(async(req,res)=>{res.json({data:await service.list(String(req.workspaceId))});}));
+router.post(base,...access,wrap(async(req,res)=>{res.status(201).json({data:await service.create(ctx(req),brandKitSchema.parse(req.body))});}));
+router.get(`${base}/:familyId`,...access,wrap(async(req,res)=>{const item=await service.latest(String(req.workspaceId),id.parse(req.params.familyId));if(!item)throw new AppError(404,'NOT_FOUND','Brand kit not found');res.json({data:item});}));
+router.get(`${base}/:familyId/versions`,...access,wrap(async(req,res)=>{res.json({data:await service.history(String(req.workspaceId),id.parse(req.params.familyId))});}));
+router.put(`${base}/:familyId`,...access,wrap(async(req,res)=>{const input=updateBrandKitSchema.parse(req.body);res.json({data:await service.update(ctx(req),id.parse(req.params.familyId),input.version,input.configuration)});}));
+router.post(`${base}/:familyId/archive`,...access,wrap(async(req,res)=>{const {version}=z.object({version:z.number().int().positive()}).strict().parse(req.body);const family=id.parse(req.params.familyId);const current=await service.latest(String(req.workspaceId),family);if(!current)throw new AppError(404,'NOT_FOUND','Brand kit not found');res.json({data:await service.update(ctx(req),family,version,brandKitSchema.parse(current.configuration),true)});}));
+export default router;

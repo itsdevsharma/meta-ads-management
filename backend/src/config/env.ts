@@ -1,0 +1,5 @@
+import 'dotenv/config';
+import { z } from 'zod';
+const schema = z.object({ NODE_ENV: z.enum(['development','test','production']).default('development'), PORT: z.coerce.number().int().min(1).max(65535).default(4000), MONGODB_URI: z.string().min(1), REDIS_URL: z.string().url(), FRONTEND_ORIGIN: z.string().url(), SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(30).default(7), META_API_VERSION:z.string().regex(/^v\d+\.0$/).default('v26.0'), META_APP_ID:z.string().optional(), META_APP_SECRET:z.string().optional(), META_REDIRECT_URI:z.union([z.string().url(),z.literal('')]).optional(), META_ENCRYPTION_KEY:z.string().optional(), META_DEV_TOKEN:z.string().optional(), AI_ENABLED:z.enum(['true','false']).default('false'), OPENAI_API_KEY:z.string().optional(), AI_OPENAI_MODEL:z.string().max(150).optional(), AI_TIMEOUT_MS:z.coerce.number().int().min(1000).max(120000).default(45000), AI_DAILY_RUN_LIMIT:z.coerce.number().int().min(1).max(1000).default(10) });
+export const env = schema.parse(process.env);
+if (env.NODE_ENV === 'production' && !env.FRONTEND_ORIGIN.startsWith('https://')) throw new Error('FRONTEND_ORIGIN must use HTTPS in production');

@@ -1,0 +1,14 @@
+import { describe,expect,it } from 'vitest';
+import { evaluateLearning,localDay,type DailyEvidence } from '../services/learning-evaluation.js';
+import { learningRequestSchema } from '../validators/learning.js';
+const input=learningRequestSchema.parse({baseline:{start:'2026-01-01',end:'2026-01-01'},comparison:{start:'2026-01-08',end:'2026-01-08'},maturationDays:7});
+const account={externalId:'act_123',currency:'USD',timezone:'America/New_York'};
+const now=new Date('2026-02-20T12:00:00Z');
+const row=(date:string,spend:number,impressions:number,clicks:number):DailyEvidence=>({date,entityId:'123',source:'meta',currency:'USD',timezone:'America/New_York',attribution:'meta_account_settings',spend,impressions,clicks,syncedAt:new Date('2026-02-19T12:00:00Z')});
+describe('learning data quality and evaluation',()=>{
+ it('calculates descriptive ratios from evidence and does not claim causation',()=>{const result=evaluateLearning(input,[row('2026-01-01',10,100,10),row('2026-01-08',20,100,20)],account,now);expect(result.metrics.ctr.baseline).toBe(10);expect(result.metrics.ctr.comparison).toBe(20);expect(result.metrics.spend.relativePercent).toBe(100);expect(result.dataQuality).toBe('partially_reliable');expect(result.confidence).toBe('insufficient');expect(result.evidence[0]?.rows[0]?.date).toBe('2026-01-01');});
+ it('does not invent ratios when denominators are zero',()=>{const result=evaluateLearning(input,[row('2026-01-01',0,0,0),row('2026-01-08',5,100,0)],account,now);expect(result.metrics.cpc.baseline).toBeNull();expect(result.metrics.spend.relativePercent).toBeNull();});
+ it('blocks missing, duplicate and inconsistent data',()=>{expect(()=>evaluateLearning(input,[row('2026-01-01',10,100,10)],account,now)).toThrow('missing or duplicated');expect(()=>evaluateLearning(input,[row('2026-01-01',10,100,10),row('2026-01-01',10,100,10),row('2026-01-08',10,100,10)],account,now)).toThrow('missing or duplicated');expect(()=>evaluateLearning(input,[row('2026-01-01',10,100,10),{...row('2026-01-08',10,100,10),currency:'EUR'}],account,now)).toThrow('incompatible');});
+ it('blocks pre-maturation syncs and preserves account timezone date boundaries',()=>{expect(()=>evaluateLearning(input,[row('2026-01-01',10,100,10),{...row('2026-01-08',10,100,10),syncedAt:new Date('2026-01-10T12:00:00Z')}],account,now)).toThrow('maturation date');expect(localDay(new Date('2026-01-02T02:00:00Z'),'America/New_York')).toBe('2026-01-01');});
+ it('requires equal ordered non-overlapping valid periods',()=>{expect(learningRequestSchema.safeParse({baseline:{start:'2026-01-01',end:'2026-01-02'},comparison:{start:'2026-01-02',end:'2026-01-03'}}).success).toBe(false);expect(learningRequestSchema.safeParse({baseline:{start:'2026-02-30',end:'2026-02-30'},comparison:{start:'2026-03-10',end:'2026-03-10'}}).success).toBe(false);});
+});

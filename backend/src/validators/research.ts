@@ -1,0 +1,13 @@
+import { isIP } from 'node:net';
+import { z } from 'zod';
+const text=(n:number)=>z.string().trim().max(n).default('');
+const list=(max:number,length:number)=>z.array(z.string().trim().min(1).max(length)).max(max).default([]);
+export const publicLink=z.string().trim().max(2048).refine(value=>{if(!value)return true;try{const url=new URL(value);const host=url.hostname.toLowerCase().replace(/^\[|\]$/g,'');if(!['http:','https:'].includes(url.protocol)||url.username||url.password||isIP(host)||!host.includes('.')||host==='localhost'||host.endsWith('.localhost')||host.endsWith('.local')||host.endsWith('.internal'))return false;for(const key of url.searchParams.keys())if(/token|secret|password|api.?key|authorization|signature/i.test(key))return false;return true;}catch{return false;}},'Use a public HTTP(S) URL without credentials or secret query parameters');
+const objectId=z.string().regex(/^[a-fA-F0-9]{24}$/).transform(v=>v.toLowerCase());
+export const researchProfileSchema=z.object({name:z.string().trim().min(1).max(120),category:text(120),businessProfileId:objectId.nullable().default(null),productsServices:list(50,300),targetMarkets:list(50,120),languages:list(30,80),keywords:list(100,120),positioning:text(1000),researchNotes:text(2000)}).strict();
+export const competitorSchema=z.object({name:z.string().trim().min(1).max(200),websiteUrl:publicLink.default(''),socialUrl:publicLink.default(''),relationship:z.enum(['direct','indirect','product','service','pricing','audience','emerging','aspirational','unknown']),market:text(200),notes:text(2000)}).strict();
+const date=z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>{const d=new Date(`${v}T00:00:00Z`);return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===v;},'Invalid observation date');
+export const observationSchema=z.object({competitorId:objectId,sourceUrl:publicLink.refine(Boolean,'A source URL is required'),observedDate:date,format:z.enum(['image','video','carousel','text','unknown']),reportedStatus:z.enum(['active','inactive','unknown']),region:text(120),advertiserName:text(200),headline:text(500),adText:text(3000),callToAction:text(200),notes:text(2000),tags:list(20,80)}).strict();
+export const updateResearchProfileSchema=z.object({revision:z.number().int().positive(),configuration:researchProfileSchema}).strict();
+export const updateCompetitorSchema=z.object({revision:z.number().int().positive(),configuration:competitorSchema}).strict();
+export type ResearchProfileInput=z.infer<typeof researchProfileSchema>;export type CompetitorInput=z.infer<typeof competitorSchema>;export type ObservationInput=z.infer<typeof observationSchema>;

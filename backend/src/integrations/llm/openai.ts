@@ -1,0 +1,19 @@
+import { z } from 'zod';
+import { AppError } from '../../utils/errors.js';
+import { analyst } from '../../agents/analyst.js';
+import type { LlmProvider, ProviderResult } from './provider.js';
+
+const toolDefs=analyst.tools.map(name=>({type:'function',name,description:name==='account_performance'?'Get authorized account performance for the selected period.':'Get a limited authorized business profile.',parameters:{type:'object',properties:{},required:[],additionalProperties:false},strict:true}));
+const outputFormat={type:'json_schema',name:'analyst_result',strict:true,schema:{type:'object',properties:{summary:{type:'string'},observations:{type:'array',items:{type:'object',properties:{text:{type:'string'},evidence:{type:'array',items:{type:'string',enum:['account_performance','business_profile']}}},required:['text','evidence'],additionalProperties:false}},possibleExplanations:{type:'array',items:{type:'string'}},limitations:{type:'array',items:{type:'string'}},investigations:{type:'array',items:{type:'string'}}},required:['summary','observations','possibleExplanations','limitations','investigations'],additionalProperties:false}};
+const responseSchema=z.object({status:z.string(),output:z.array(z.record(z.string(),z.unknown())),usage:z.object({input_tokens:z.number().int().nonnegative(),output_tokens:z.number().int().nonnegative()}).optional()});
+export class OpenAiResponsesProvider implements LlmProvider {
+ readonly name='openai';
+ constructor(private readonly apiKey:string,private readonly model:string,private readonly fetcher:typeof fetch=fetch) {}
+ async generate(input:unknown[],signal:AbortSignal):Promise<ProviderResult> {
+  let response:Response;try{response=await this.fetcher('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:`Bearer ${this.apiKey}`,'Content-Type':'application/json'},body:JSON.stringify({model:this.model,instructions:analyst.instructions,input,tools:toolDefs,parallel_tool_calls:false,text:{format:outputFormat},max_output_tokens:1200,store:false}),signal,redirect:'error'});}catch{if(signal.aborted) throw new AppError(499,'AI_CANCELLED','AI request was cancelled or timed out');throw new AppError(502,'AI_PROVIDER_UNAVAILABLE','AI provider request failed');}
+  if(!response.ok) throw new AppError(response.status===429?503:502,'AI_PROVIDER_ERROR','AI provider could not complete the request');
+  const raw=await response.text();if(raw.length>262144)throw new AppError(502,'AI_INVALID_RESPONSE','AI response exceeded the size limit');let json:unknown;try{json=JSON.parse(raw);}catch{throw new AppError(502,'AI_INVALID_RESPONSE','AI provider returned invalid JSON');}const parsed=responseSchema.safeParse(json);if(!parsed.success||parsed.data.status!=='completed')throw new AppError(502,'AI_INCOMPLETE_RESPONSE','AI provider returned an incomplete response');
+  const callResult=z.array(z.object({call_id:z.string().min(1).max(200),name:z.string().max(100),arguments:z.string().max(2000)})).safeParse(parsed.data.output.filter(v=>v.type==='function_call'));if(!callResult.success)throw new AppError(502,'AI_INVALID_RESPONSE','AI provider returned an invalid tool call');const calls=callResult.data;const usage={inputTokens:parsed.data.usage?.input_tokens??null,outputTokens:parsed.data.usage?.output_tokens??null};if(calls.length)return {message:{kind:'tools',calls:calls.map(c=>({id:c.call_id,name:c.name,arguments:c.arguments})),rawOutput:parsed.data.output},...usage};
+  const chunks=parsed.data.output.flatMap(v=>v.type==='message'&&Array.isArray(v.content)?v.content:[]);const texts=chunks.filter(v=>typeof v==='object'&&v!==null&&(v as {type?:unknown}).type==='output_text').map(v=>(v as {text?:unknown}).text).filter((v):v is string=>typeof v==='string'); if(texts.length!==1)throw new AppError(502,'AI_INVALID_RESPONSE','AI provider returned no valid output');return {message:{kind:'final',text:texts[0]!},...usage};
+ }
+}

@@ -1,0 +1,17 @@
+import { Router, type Request, type Response, type NextFunction } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { requireAuth, requireRole, requireWorkspace } from '../middleware/auth.js';
+import { AgentSettings, AuditLog } from '../models/index.js';
+import { AgentExecution } from '../models/ai.js';
+import { agentRequestSchema } from '../validators/agent.js';
+import { executeAnalyst } from '../services/agent-execution.js';
+import { env } from '../config/env.js';
+const router=Router();const base='/v1/workspaces/:workspaceId/ai';const owner=[requireAuth,requireWorkspace,requireRole('business_owner')];
+const limited=rateLimit({windowMs:60000,limit:5,standardHeaders:true,legacyHeaders:false,message:{error:{code:'RATE_LIMITED',message:'Too many AI requests'}}});
+const wrap=(fn:(req:Request,res:Response)=>Promise<void>)=>(req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};
+router.get(`${base}/settings`,...owner,wrap(async(req,res)=>{const settings=await AgentSettings.findOne({workspace:req.workspaceId}).lean();res.json({data:{enabled:settings?.aiEnabled??false,platformAvailable:env.AI_ENABLED==='true'&&Boolean(env.OPENAI_API_KEY)&&Boolean(env.AI_OPENAI_MODEL),provider:'openai',model:env.AI_OPENAI_MODEL||null,dailyRunLimit:env.AI_DAILY_RUN_LIMIT}});}));
+router.put(`${base}/settings`,...owner,wrap(async(req,res)=>{const {enabled}=z.object({enabled:z.boolean()}).strict().parse(req.body);await AgentSettings.findOneAndUpdate({workspace:req.workspaceId},{$set:{aiEnabled:enabled}},{upsert:true,runValidators:true});await AuditLog.create({workspace:req.workspaceId,actor:req.auth!.userId,requestId:req.requestId,action:'ai.settings_updated',metadata:{enabled}});res.json({data:{enabled}});}));
+router.post(`${base}/executions`,...owner,limited,wrap(async(req,res)=>{const input=agentRequestSchema.parse(req.body);const controller=new AbortController();const cancel=()=>{if(!res.writableEnded)controller.abort();};res.once('close',cancel);try{const result=await executeAnalyst({workspace:String(req.workspaceId),user:req.auth!.userId,session:req.auth!.sessionId,requestId:req.requestId},input,controller.signal);res.status(201).json({data:result});}finally{res.off('close',cancel);}}));
+router.get(`${base}/executions`,...owner,wrap(async(req,res)=>{const data=await AgentExecution.find({workspace:req.workspaceId}).select('account agent agentVersion provider model status inputTokens outputTokens modelRequests toolCalls durationMs errorCode result createdAt').sort({createdAt:-1}).limit(20).lean();res.json({data});}));
+export default router;

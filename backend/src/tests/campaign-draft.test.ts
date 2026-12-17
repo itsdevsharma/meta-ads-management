@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { campaignConfiguration } from '../validators/campaign-draft.js';
+import { configurationHash, previewCampaign } from '../safety-engine/campaign-preview.js';
+const draft={name:'Launch',objective:'OUTCOME_TRAFFIC',specialAdCategories:[],campaignBudget:null,adsets:[{name:'Ad set',budget:{type:'daily',amountMinor:1000},ads:[{name:'Ad',headline:'Hello',primaryText:'Explore',destinationUrl:'https://example.com'}]}]};
+describe('local campaign drafts',()=>{
+ it('validates a local configuration and provides a blocked simulation',()=>{const result=campaignConfiguration.parse(draft);const preview=previewCampaign(result,'USD');expect(preview.mode).toBe('simulation');expect(preview.eligibleForExecution).toBe(false);expect(preview.plannedStatus).toBe('PAUSED');expect(preview.blockers.length).toBeGreaterThan(0);});
+ it('does not accept unsupported objectives, active status, mixed budgets, or unsafe URLs',()=>{expect(campaignConfiguration.safeParse({...draft,objective:'MAGIC'}).success).toBe(false);expect(campaignConfiguration.safeParse({...draft,status:'ACTIVE'}).success).toBe(false);expect(campaignConfiguration.safeParse({...draft,campaignBudget:{type:'daily',amountMinor:500}}).success).toBe(false);expect(campaignConfiguration.safeParse({...draft,adsets:[{...draft.adsets[0],ads:[{...draft.adsets[0]!.ads[0],destinationUrl:'javascript:alert(1)'}]}]}).success).toBe(false);});
+ it('hashes equivalent configuration consistently and detects changes',()=>{const config=campaignConfiguration.parse(draft);expect(configurationHash(config)).toBe(configurationHash(campaignConfiguration.parse({...draft})));expect(configurationHash(config)).not.toBe(configurationHash(campaignConfiguration.parse({...draft,name:'Changed'})));});
+ it('reports missing data without calling Meta',()=>{const config=campaignConfiguration.parse({...draft,adsets:[]});const result=previewCampaign(config,null);expect(result.warnings.length).toBeGreaterThan(0);expect(result.currency).toBeNull();expect(result.eligibleForExecution).toBe(false);});
+});

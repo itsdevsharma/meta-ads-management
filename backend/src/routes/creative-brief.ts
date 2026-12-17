@@ -1,0 +1,13 @@
+import { Router,type Request,type Response,type NextFunction } from 'express';
+import { z } from 'zod';
+import { requireAuth,requireWorkspace,requireRole } from '../middleware/auth.js';
+import { creativeBriefSchema,briefUpdateSchema } from '../validators/creative-brief.js';
+import * as service from '../services/creative-brief.js';
+const router=Router();const base='/v1/workspaces/:workspaceId/accounts/:accountId/creative-briefs';const access=[requireAuth,requireWorkspace,requireRole('business_owner')];const id=z.string().regex(/^[a-fA-F0-9]{24}$/).transform(v=>v.toLowerCase());
+const wrap=(fn:(req:Request,res:Response)=>Promise<void>)=>(req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};
+const ctx=(req:Request)=>({workspace:String(req.workspaceId),account:id.parse(req.params.accountId),user:req.auth!.userId,requestId:req.requestId});
+router.get(base,...access,wrap(async(req,res)=>{const c=ctx(req);res.json({data:await service.list(c)});}));
+router.post(base,...access,wrap(async(req,res)=>{res.status(201).json({data:await service.create(ctx(req),creativeBriefSchema.parse(req.body))});}));
+router.put(`${base}/:briefId`,...access,wrap(async(req,res)=>{const input=briefUpdateSchema.parse(req.body);res.json({data:await service.update(ctx(req),id.parse(req.params.briefId),input.revision,input.configuration)});}));
+router.post(`${base}/:briefId/approve`,...access,wrap(async(req,res)=>{const {revision}=z.object({revision:z.number().int().positive()}).strict().parse(req.body);res.json({data:await service.approve(ctx(req),id.parse(req.params.briefId),revision)});}));
+export default router;

@@ -1,0 +1,7 @@
+import mongoose, { Schema } from 'mongoose';
+const connection = new Schema({ workspace:{type:Schema.Types.ObjectId,ref:'Workspace',required:true,index:true}, createdBy:{type:Schema.Types.ObjectId,ref:'User',required:true}, metaUserId:{type:String,required:true}, encryptedToken:{type:String,required:true,select:false}, expiresAt:Date, dataAccessExpiresAt:Date, permissions:{type:[String],default:[]}, status:{type:String,enum:['connected','expired','revoked','disconnected'],default:'connected'}, lastCheckedAt:Date },{timestamps:true});
+connection.index({workspace:1,metaUserId:1},{unique:true});
+const state = new Schema({ hash:{type:String,required:true,unique:true}, workspace:{type:Schema.Types.ObjectId,ref:'Workspace',required:true}, user:{type:Schema.Types.ObjectId,ref:'User',required:true}, session:{type:Schema.Types.ObjectId,ref:'Session',required:true}, expiresAt:{type:Date,required:true,index:{expires:0}} },{timestamps:true});
+const asset = new Schema({ workspace:{type:Schema.Types.ObjectId,ref:'Workspace',required:true}, account:{type:Schema.Types.ObjectId,ref:'AdAccount',required:true}, kind:{type:String,required:true}, externalId:{type:String,required:true}, data:{type:Schema.Types.Mixed,required:true}, syncedAt:{type:Date,required:true} },{timestamps:true});
+asset.index({workspace:1,account:1,kind:1,externalId:1},{unique:true});
+export const MetaConnection=mongoose.model('MetaConnection',connection); export const MetaOAuthState=mongoose.model('MetaOAuthState',state); export const MetaAsset=mongoose.model('MetaAsset',asset);

@@ -1,0 +1,8 @@
+import { createHash } from 'node:crypto';
+import type { CampaignConfiguration } from '../validators/campaign-draft.js';
+function canonical(value:unknown):string {if(value===null||typeof value!=='object')return JSON.stringify(value);if(Array.isArray(value))return `[${value.map(canonical).join(',')}]`;const record=value as Record<string,unknown>;return `{${Object.keys(record).sort().map(key=>`${JSON.stringify(key)}:${canonical(record[key])}`).join(',')}}`;}
+export function configurationHash(configuration:CampaignConfiguration) {return createHash('sha256').update(canonical(configuration)).digest('hex');}
+export function previewCampaign(configuration:CampaignConfiguration,currency:string|null) {
+ const warnings:string[]=[];if(!configuration.adsets.length)warnings.push('Add at least one ad set before considering a campaign hierarchy.');if(configuration.adsets.some(s=>!s.name||!s.ads.length||s.ads.some(a=>!a.name||!a.destinationUrl)))warnings.push('Some ad sets or advertisements are incomplete.');if(!currency)warnings.push('Account currency is unavailable; budget amounts cannot be interpreted.');if(configuration.specialAdCategories.length)warnings.push('Special ad categories may impose targeting and authorization restrictions.');
+ return {mode:'simulation' as const,configurationHash:configurationHash(configuration),currency,plannedStatus:'PAUSED' as const,eligibleForExecution:false,warnings,blockers:['Live execution and approval workflows are not implemented.','Meta account eligibility, supported field combinations, permissions, policy requirements, and business spending constraints have not been verified.'],note:'Local planning only. This does not submit to Meta, predict results, or guarantee Meta approval.'};
+}

@@ -1,0 +1,18 @@
+import { Router,type Request,type Response,type NextFunction } from 'express';
+import { z } from 'zod';
+import { requireAuth,requireWorkspace,requireRole } from '../middleware/auth.js';
+import { researchProfileSchema,competitorSchema,observationSchema,updateResearchProfileSchema,updateCompetitorSchema } from '../validators/research.js';
+import * as service from '../services/research.js';
+const router=Router();const base='/v1/workspaces/:workspaceId/research';const owner=[requireAuth,requireWorkspace,requireRole('business_owner')];const id=z.string().regex(/^[a-fA-F0-9]{24}$/).transform(v=>v.toLowerCase());
+const wrap=(fn:(req:Request,res:Response)=>Promise<void>)=>(req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};const ctx=(req:Request)=>({workspace:String(req.workspaceId),user:req.auth!.userId,requestId:req.requestId});
+router.get(`${base}/profiles`,...owner,wrap(async(req,res)=>{res.json({data:await service.profiles(String(req.workspaceId))});}));
+router.post(`${base}/profiles`,...owner,wrap(async(req,res)=>{res.status(201).json({data:await service.createProfile(ctx(req),researchProfileSchema.parse(req.body))});}));
+router.put(`${base}/profiles/:profileId`,...owner,wrap(async(req,res)=>{const input=updateResearchProfileSchema.parse(req.body);res.json({data:await service.updateProfile(ctx(req),id.parse(req.params.profileId),input.revision,input.configuration)});}));
+router.get(`${base}/profiles/:profileId/competitors`,...owner,wrap(async(req,res)=>{res.json({data:await service.competitors(ctx(req),id.parse(req.params.profileId))});}));
+router.post(`${base}/profiles/:profileId/competitors`,...owner,wrap(async(req,res)=>{res.status(201).json({data:await service.createCompetitor(ctx(req),id.parse(req.params.profileId),competitorSchema.parse(req.body))});}));
+router.put(`${base}/profiles/:profileId/competitors/:competitorId`,...owner,wrap(async(req,res)=>{const input=updateCompetitorSchema.parse(req.body);res.json({data:await service.updateCompetitor(ctx(req),id.parse(req.params.profileId),id.parse(req.params.competitorId),input.revision,input.configuration)});}));
+router.post(`${base}/profiles/:profileId/competitors/:competitorId/archive`,...owner,wrap(async(req,res)=>{const {revision}=z.object({revision:z.number().int().positive()}).strict().parse(req.body);res.json({data:await service.archiveCompetitor(ctx(req),id.parse(req.params.profileId),id.parse(req.params.competitorId),revision)});}));
+router.get(`${base}/profiles/:profileId/competitors/:competitorId/observations`,...owner,wrap(async(req,res)=>{const {after}=z.object({after:id.optional()}).strict().parse(req.query);const rows=await service.observations(ctx(req),id.parse(req.params.profileId),id.parse(req.params.competitorId),after);const items=rows.slice(0,50);res.json({data:{items,nextCursor:rows.length>50?String(items[items.length-1]?._id):null}});}));
+router.post(`${base}/profiles/:profileId/observations`,...owner,wrap(async(req,res)=>{const result=await service.addObservation(ctx(req),id.parse(req.params.profileId),observationSchema.parse(req.body));res.status(result.created?201:200).json({data:result});}));
+router.get(`${base}/ad-library-link`,...owner,wrap(async(req,res)=>{const input=z.object({q:z.string().trim().min(1).max(100),country:z.string().regex(/^[A-Z]{2}$/)}).strict().parse(req.query);res.json({data:{url:service.adLibraryLink(input.q,input.country)}});}));
+export default router;

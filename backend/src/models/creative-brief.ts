@@ -1,0 +1,7 @@
+import mongoose,{Schema} from 'mongoose';
+const schema=new Schema({workspace:{type:Schema.Types.ObjectId,ref:'Workspace',required:true},account:{type:Schema.Types.ObjectId,ref:'AdAccount',required:true},createdBy:{type:Schema.Types.ObjectId,ref:'User',required:true},updatedBy:{type:Schema.Types.ObjectId,ref:'User',required:true},revision:{type:Number,required:true,default:1},status:{type:String,enum:['draft','approved','rejected','archived'],default:'draft'},configuration:{type:Schema.Types.Mixed,required:true},configurationHash:{type:String,required:true},approvedBy:{type:Schema.Types.ObjectId,ref:'User'},approvedAt:Date,approvedRevision:Number,approvedHash:String},{timestamps:true,versionKey:false});
+schema.index({workspace:1,account:1,_id:-1});
+export const CreativeBrief=mongoose.model('CreativeBrief',schema);
+const approvedSnapshot=new Schema({workspace:{type:Schema.Types.ObjectId,ref:'Workspace',required:true},account:{type:Schema.Types.ObjectId,ref:'AdAccount',required:true},brief:{type:Schema.Types.ObjectId,ref:'CreativeBrief',required:true},revision:{type:Number,required:true},configuration:{type:Schema.Types.Mixed,required:true},configurationHash:{type:String,required:true},createdBy:{type:Schema.Types.ObjectId,ref:'User',required:true}},{timestamps:true,versionKey:false});
+approvedSnapshot.index({workspace:1,brief:1,revision:1},{unique:true});
+export const CreativeBriefSnapshot=mongoose.model('CreativeBriefSnapshot',approvedSnapshot);

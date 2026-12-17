@@ -1,0 +1,18 @@
+import { Router,type Request,type Response,type NextFunction } from 'express';
+import { z } from 'zod';
+import { requireAuth,requireWorkspace,requireRole } from '../middleware/auth.js';
+import { savePolicySchema,scenarioSchema } from '../validators/autonomy.js';
+import * as service from '../services/autonomy.js';
+const router=Router();const base='/v1/workspaces/:workspaceId/autonomy';const owner=[requireAuth,requireWorkspace,requireRole('business_owner')];const id=z.string().regex(/^[a-fA-F0-9]{24}$/).transform(v=>v.toLowerCase());
+const wrap=(fn:(req:Request,res:Response)=>Promise<void>)=>(req:Request,res:Response,next:NextFunction)=>{void fn(req,res).catch(next);};
+const ctx=(req:Request)=>({workspace:String(req.workspaceId),user:req.auth!.userId,requestId:req.requestId});
+router.get(`${base}/status`,...owner,wrap(async(_req,res)=>{res.json({data:{effectiveLevel:0,liveExecutionSupported:false,mode:'simulation_only',message:'No Meta mutation dispatcher exists; this does not stop existing advertisements.'}});}));
+router.get(`${base}/policy`,...owner,wrap(async(req,res)=>{res.json({data:await service.getPolicy(ctx(req),null)});}));
+router.put(`${base}/policy`,...owner,wrap(async(req,res)=>{const input=savePolicySchema.parse(req.body);res.json({data:await service.savePolicy(ctx(req),null,input.version,input.configuration)});}));
+router.get(`${base}/policy/versions`,...owner,wrap(async(req,res)=>{res.json({data:await service.history(ctx(req),null)});}));
+router.get(`${base}/accounts/:accountId/policy`,...owner,wrap(async(req,res)=>{res.json({data:await service.getPolicy(ctx(req),id.parse(req.params.accountId))});}));
+router.put(`${base}/accounts/:accountId/policy`,...owner,wrap(async(req,res)=>{const input=savePolicySchema.parse(req.body);res.json({data:await service.savePolicy(ctx(req),id.parse(req.params.accountId),input.version,input.configuration)});}));
+router.get(`${base}/accounts/:accountId/policy/versions`,...owner,wrap(async(req,res)=>{res.json({data:await service.history(ctx(req),id.parse(req.params.accountId))});}));
+router.post(`${base}/accounts/:accountId/simulations`,...owner,wrap(async(req,res)=>{const result=await service.simulate(ctx(req),id.parse(req.params.accountId),scenarioSchema.parse(req.body));res.status(201).json({data:result});}));
+router.get(`${base}/accounts/:accountId/simulations`,...owner,wrap(async(req,res)=>{res.json({data:await service.listSimulations(ctx(req),id.parse(req.params.accountId))});}));
+export default router;

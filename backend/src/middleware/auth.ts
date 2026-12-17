@@ -1,0 +1,9 @@
+import type { RequestHandler } from 'express';
+import mongoose from 'mongoose';
+import { Session, User } from '../models/index.js';
+import { hashToken } from '../services/auth.js';
+import { findMembership } from '../repositories/access.js';
+import { AppError } from '../utils/errors.js';
+export const requireAuth: RequestHandler = async (req,res,next) => { try { const token = req.cookies?.session; if (typeof token !== 'string' || token.length > 100) throw new AppError(401,'UNAUTHENTICATED','Authentication required'); const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } }).lean(); if (!session) throw new AppError(401,'UNAUTHENTICATED','Authentication required'); const user = await User.findById(session.user).select('+isSuperAdmin').lean(); if (!user) throw new AppError(401,'UNAUTHENTICATED','Authentication required'); req.auth = { userId: String(user._id), sessionId: String(session._id), isSuperAdmin: user.isSuperAdmin ?? false }; next(); } catch (e) { next(e); } };
+export const requireWorkspace: RequestHandler = async (req,res,next) => { try { const id = req.params.workspaceId; if (!id || !mongoose.isValidObjectId(id)) throw new AppError(404,'NOT_FOUND','Workspace not found'); const membership = await findMembership(req.auth!.userId,id); if (!membership && !req.auth!.isSuperAdmin) throw new AppError(404,'NOT_FOUND','Workspace not found'); req.workspaceId = new mongoose.Types.ObjectId(id); req.workspaceRole = req.auth!.isSuperAdmin ? 'super_admin' : membership!.role; next(); } catch(e) { next(e); } };
+export const requireRole = (...roles: string[]): RequestHandler => (req,_res,next) => { if (!req.workspaceRole || !roles.includes(req.workspaceRole)) return next(new AppError(403,'FORBIDDEN','Insufficient permissions')); next(); };
