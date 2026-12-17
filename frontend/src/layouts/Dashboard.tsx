@@ -1,2 +1,148 @@
-import { useEffect, useState } from 'react'; import { LayoutDashboard, LogOut, BriefcaseBusiness, ChevronRight } from 'lucide-react'; import { api } from '../api/client'; import { useAuth } from '../state/auth'; import type { Account, Workspace } from '../types';
-export function Dashboard() { const {user,logout}=useAuth(); const [workspaces,setWorkspaces]=useState<Workspace[]>([]); const [workspace,setWorkspace]=useState(''); const [accounts,setAccounts]=useState<Account[]>([]); const [account,setAccount]=useState(''); const [loading,setLoading]=useState(true); const [error,setError]=useState(''); useEffect(() => { api<Workspace[]>('/workspaces').then(items => { setWorkspaces(items); setWorkspace(items[0]?._id || ''); }).catch(e=>setError(e.message)).finally(()=>setLoading(false)); },[]); useEffect(() => { setAccounts([]); setAccount(''); if (!workspace) return; let active=true; api<Account[]>(`/workspaces/${workspace}/accounts`).then(items=>{if(active) {setAccounts(items);setAccount(items[0]?._id || '');}}).catch(e=>{if(active)setError(e.message);}); return ()=>{active=false;}; },[workspace]); return <div className="min-h-screen md:flex"><aside className="bg-slate-950 text-slate-300 md:w-56 md:min-h-screen p-4"><div className="font-bold text-white text-sm tracking-wide py-2">META AI <span className="text-slate-500 font-normal">/ PLATFORM</span></div><p className="text-[11px] uppercase tracking-wider text-slate-500 mt-8 mb-2">Workspace</p><div className="flex items-center gap-2 bg-slate-800 text-white px-3 py-2 rounded-md text-sm"><LayoutDashboard size={16}/> Overview</div><a href="/brand-kits" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Brand kits</a><a href="/creative-briefs" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Creative briefs</a><a href="/ai" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">AI analyst</a><a href="/business-profile" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Business profile</a><a href="/campaign-drafts" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Campaign drafts</a><a href="/autonomy" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Autonomy simulation</a><a href="/research" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Market research</a><a href="/learning" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Learning candidates</a><a href="/analytics" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Analytics</a><a href="/meta" className="block mt-2 px-3 py-2 text-sm text-slate-300 hover:text-white">Meta connections</a></aside><div className="flex-1 min-w-0"><header className="min-h-14 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 px-5 py-2"><div className="flex items-center gap-2 text-sm text-slate-500"><BriefcaseBusiness size={16}/><span>Workspace</span><ChevronRight size={14}/><span className="text-slate-800">Overview</span></div><div className="flex items-center gap-3 text-sm"><span className="text-slate-600">{user?.name}</span><button onClick={()=>void logout()} aria-label="Sign out" title="Sign out" className="text-slate-500 hover:text-slate-900"><LogOut size={17}/></button></div></header><main className="p-5 md:p-7 max-w-6xl"><div className="flex flex-wrap gap-3 items-end justify-between border-b border-slate-200 pb-5"><div><h1 className="text-xl font-semibold">Overview</h1><p className="text-sm text-slate-500 mt-1">Manage your advertising workspaces and accounts.</p></div><div className="flex flex-wrap gap-2"><label className="text-xs text-slate-500">Workspace<select aria-label="Workspace" value={workspace} onChange={e=>setWorkspace(e.target.value)} className="block mt-1 min-w-40"><option value="" disabled>Select workspace</option>{workspaces.map(w=><option key={w._id} value={w._id}>{w.name}</option>)}</select></label><label className="text-xs text-slate-500">Ad account<select aria-label="Advertising account" value={account} onChange={e=>setAccount(e.target.value)} className="block mt-1 min-w-40" disabled={!accounts.length}><option value="">{accounts.length?'Select account':'No accounts available'}</option>{accounts.map(a=><option key={a._id} value={a._id}>{a.name}</option>)}</select></label></div></div>{loading?<p className="text-sm text-slate-500 py-8">Loading workspace…</p>:error?<p role="alert" className="text-sm text-red-700 py-8">{error}</p>:<section className="py-7"><h2 className="text-sm font-semibold">Advertising accounts</h2><div className="mt-4 bg-white border border-slate-200 rounded-md px-5 py-8 text-center"><BriefcaseBusiness size={20} className="mx-auto text-slate-400"/><p className="text-sm font-medium mt-3">{accounts.length ? `${accounts.length} account${accounts.length===1?'':'s'} available` : 'No advertising accounts connected'}</p><p className="text-sm text-slate-500 mt-1">{accounts.length?'Select an account above to work in its context.':'Account connections will be available in a later phase.'}</p></div></section>}</main></div></div>; }
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  ChartNoAxesCombined,
+  FilePenLine,
+  Layers3,
+  Plug,
+} from 'lucide-react';
+import { api } from '../api/client';
+import type { Account, Workspace } from '../types';
+import { BoardDrawing } from './BoardDrawing';
+
+const shortcuts = [
+  {
+    path: '/campaign-drafts',
+    name: 'Campaign drafts',
+    description: 'Plan campaigns and review proposals.',
+    icon: Layers3,
+  },
+  {
+    path: '/creative-briefs',
+    name: 'Creative briefs',
+    description: 'Develop briefs for product advertising.',
+    icon: FilePenLine,
+  },
+  {
+    path: '/analytics',
+    name: 'Analytics',
+    description: 'Explore synchronized Meta insights.',
+    icon: ChartNoAxesCombined,
+  },
+];
+function AccountList({ workspace }: { workspace: string }) {
+  const [accounts, setAccounts] = useState<Account[]>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const c = new AbortController();
+    api<Account[]>(`/workspaces/${workspace}/accounts`, { signal: c.signal })
+      .then(setAccounts)
+      .catch((e) => {
+        if (!c.signal.aborted) setError(e.message);
+      });
+    return () => c.abort();
+  }, [workspace]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!accounts) return <p role="status">Loading accounts…</p>;
+  return accounts.length ? (
+    <ul className="accounts">
+      {accounts.map((a) => (
+        <li key={a._id}>
+          <Plug size={17} />
+          <strong>{a.name}</strong>
+          <small>{a.externalId}</small>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <div className="account-empty">
+      <Plug size={25} />
+      <div>
+        <strong>No advertising accounts connected</strong>
+        <p>Connect a Meta account to synchronize advertising data.</p>
+      </div>
+      <Link className="primary" to="/meta">
+        Set up connection <ArrowRight size={15} />
+      </Link>
+    </div>
+  );
+}
+export function Dashboard() {
+  const [spaces, setSpaces] = useState<Workspace[]>();
+  const [workspace, setWorkspace] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const c = new AbortController();
+    api<Workspace[]>('/workspaces', { signal: c.signal })
+      .then((rows) => {
+        setSpaces(rows);
+        setWorkspace(rows[0]?._id ?? '');
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) setError(e.message);
+      });
+    return () => c.abort();
+  }, []);
+  return (
+    <main className="overview">
+      <div className="overview-hero">
+        <div>
+          <div className="eyebrow">
+            <span className="line" />
+            Roboniq / Ad operations
+          </div>
+          <h1>Workspace overview</h1>
+          <p>
+            Plan campaigns, review creative work, and explore account
+            performance.
+          </p>
+        </div>
+        <BoardDrawing />
+      </div>
+      <div className="account-heading">
+        <h2>Quick access</h2>
+        <Link className="primary" to="/meta"><Plug size={16} /> Meta connections</Link>
+      </div>
+      <div className="shortcut-grid">
+        {shortcuts.map(({ path, name, description, icon: Icon }) => (
+          <Link key={path} to={path}>
+            <div>
+              <Icon size={22} />
+              <ArrowRight size={16} />
+            </div>
+            <h3>{name}</h3>
+            <p>{description}</p>
+          </Link>
+        ))}
+      </div>
+      <div className="account-heading">
+        <h2>Advertising accounts</h2>
+        {spaces?.length ? (
+          <label>
+            Workspace
+            <select
+              value={workspace}
+              onChange={(e) => setWorkspace(e.target.value)}
+            >
+              {spaces.map((s) => (
+                <option key={s._id} value={s._id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !spaces ? (
+        <p role="status">Loading workspaces…</p>
+      ) : workspace ? (
+        <AccountList key={workspace} workspace={workspace} />
+      ) : (
+        <p>No workspace is available for this account.</p>
+      )}
+    </main>
+  );
+}

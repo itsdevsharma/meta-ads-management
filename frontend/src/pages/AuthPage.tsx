@@ -1,3 +1,155 @@
-import { useState, type FormEvent } from 'react'; import { Link, useNavigate } from 'react-router-dom'; import { api } from '../api/client'; import { useAuth } from '../state/auth'; import type { User } from '../types';
-export function AuthPage({register=false}:{register?:boolean}) { const [error,setError]=useState(''); const [busy,setBusy]=useState(false); const {setUser}=useAuth(); const navigate=useNavigate(); async function submit(e:FormEvent<HTMLFormElement>) { e.preventDefault(); setError(''); setBusy(true); const form=new FormData(e.currentTarget); const body=Object.fromEntries(form.entries()); try { const user=await api<User>(`/auth/${register?'register':'login'}`,{method:'POST',body:JSON.stringify(body)}); setUser(user); navigate('/'); } catch(e) { setError(e instanceof Error?e.message:'Request failed'); } finally { setBusy(false); } } return <main className="min-h-screen flex items-center justify-center px-4"><div className="w-full max-w-sm"><div className="text-indigo-700 font-bold text-sm tracking-wide mb-8">META AI / PLATFORM</div><h1 className="text-2xl font-semibold">{register?'Create your workspace':'Welcome back'}</h1><p className="text-sm text-slate-500 mt-2 mb-6">{register?'Get started with your advertising workspace.':'Sign in to your workspace.'}</p><form onSubmit={submit} className="space-y-4">{register&&<><Field name="name" label="Full name"/><Field name="workspaceName" label="Workspace name"/></>}<Field name="email" label="Email" type="email"/><Field name="password" label="Password" type="password" minLength={12}/>{register&&<p className="text-xs text-slate-500">Use at least 12 characters.</p>}{error&&<p role="alert" className="text-sm text-red-700">{error}</p>}<button disabled={busy} className="w-full bg-indigo-700 hover:bg-indigo-800 text-white rounded-md py-2 text-sm font-medium">{busy?'Please wait…':register?'Create account':'Sign in'}</button></form><p className="text-sm text-slate-500 mt-6">{register?'Already have an account? ':'New here? '}<Link className="text-indigo-700 font-medium" to={register?'/login':'/register'}>{register?'Sign in':'Create an account'}</Link></p></div></main>; }
-function Field({name,label,type='text',minLength}:{name:string;label:string;type?:string;minLength?:number}) { return <label className="block text-sm font-medium">{label}<input className="block w-full mt-1" name={name} type={type} minLength={minLength} required /></label>; }
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LockKeyhole,
+  Mail,
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useAuth } from '../state/auth';
+import type { User } from '../types';
+import { Brand } from '../layouts/Brand';
+import { BoardDrawing } from '../layouts/BoardDrawing';
+
+export function AuthPage({ register = false }: { register?: boolean }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const { user, setUser } = useAuth();
+  const navigate = useNavigate();
+  useEffect(() => {
+    document.title = `${register ? 'Create workspace' : 'Sign in'} · Roboniq`;
+  }, [register]);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    const body = Object.fromEntries(new FormData(e.currentTarget));
+    try {
+      setUser(
+        await api<User>(`/auth/${register ? 'register' : 'login'}`, {
+          method: 'POST',
+          body: JSON.stringify(body),
+        }),
+      );
+      navigate('/', { replace: true });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Request failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (user) return <Navigate to="/" replace />;
+  return (
+    <main className="auth-layout">
+      <section className="auth-panel">
+        <Brand />
+        <div className="auth-center">
+          <div className="eyebrow">
+            <span className="indicator" />
+            Workspace access
+          </div>
+          <h1>{register ? 'Create a workspace' : 'Welcome back.'}</h1>
+          <p className="auth-intro">
+            {register
+              ? 'Set up your private advertising workspace.'
+              : 'Sign in to your Roboniq advertising workspace.'}
+          </p>
+          <form onSubmit={submit}>
+            {register && (
+              <>
+                <label>
+                  Full name
+                  <input name="name" autoComplete="name" required />
+                </label>
+                <label>
+                  Workspace name
+                  <input
+                    name="workspaceName"
+                    autoComplete="organization"
+                    required
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              Email address
+              <span className="field-icon">
+                <Mail size={17} />
+                <input
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  placeholder="you@roboniq.com"
+                  required
+                />
+              </span>
+            </label>
+            <label htmlFor="password">Password</label>
+            <div className="field-icon password-field">
+              <KeyRound size={17} />
+              <input
+                id="password"
+                name="password"
+                type={visible ? 'text' : 'password'}
+                minLength={register ? 12 : undefined}
+                autoComplete={register ? 'new-password' : 'current-password'}
+                placeholder={
+                  register ? 'At least 12 characters' : 'Enter your password'
+                }
+                required
+              />
+              <button
+                type="button"
+                aria-label={visible ? 'Hide password' : 'Show password'}
+                onClick={() => setVisible(!visible)}
+              >
+                {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            {error && <p role="alert">{error}</p>}
+            <button className="primary auth-submit" disabled={busy}>
+              {busy
+                ? 'Please wait…'
+                : register
+                  ? 'Create workspace'
+                  : 'Sign in'}
+              <ArrowRight size={17} />
+            </button>
+          </form>
+          <p className="auth-switch">
+            {register ? 'Already have an account?' : 'New to Roboniq?'}{' '}
+            <Link to={register ? '/login' : '/register'}>
+              {register ? 'Sign in' : 'Create an account'}
+            </Link>
+          </p>
+        </div>
+        <small className="private">
+          <LockKeyhole size={14} /> Private workspace
+        </small>
+      </section>
+      <aside className="auth-art">
+        <div className="art-heading">
+          <div className="eyebrow">
+            <span className="line" />
+            Roboniq / Ad operations
+          </div>
+          <h2>
+            Advertising
+            <br />
+            <em>workspace.</em>
+          </h2>
+        </div>
+        <div className="drawing-wrap">
+          <BoardDrawing />
+        </div>
+        <div className="figure-caption">
+          <span>FIG. 01</span> Control board assembly
+        </div>
+      </aside>
+    </main>
+  );
+}

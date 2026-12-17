@@ -1,0 +1,3 @@
+# Repository development scope
+
+This application is a private, single-owner Roboniq e-commerce Meta advertising platform. Follow [docs/product-scope.md](docs/product-scope.md) for all existing and subsequent phases; it supersedes conflicting historical phase requirements. Keep World Technocon and its workshop, event and education-specific functionality outside the application. Preserve generic reusable functionality, security boundaries and existing stored data. Do not add SaaS subscriptions, agency or enterprise multi-user features. All future live advertising actions must pass implemented and verified approval, financial safety and execution controls; existing simulation is not authorization.

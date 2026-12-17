@@ -1,0 +1,9 @@
+import { describe,expect,it } from 'vitest';
+import { publicLink,researchProfileSchema,competitorSchema,observationSchema } from '../validators/research.js';
+import { adLibraryLink } from '../services/research.js';
+describe('manual market research',()=>{
+ it('validates public links without fetching them and rejects credentials and local addresses',()=>{expect(publicLink.safeParse('https://example.com/ad?id=5').success).toBe(true);for(const value of ['javascript:alert(1)','http://localhost/test','http://127.0.0.1/test','http://[::1]/','https://user:password@example.com/','https://example.com/?access_token=secret','https://example.local/'])expect(publicLink.safeParse(value).success).toBe(false);});
+ it('requires an identifiable source and rejects fabricated metrics',()=>{const input={competitorId:'012345678901234567890123',sourceUrl:'https://example.com/ad',observedDate:'2026-01-20',format:'image',reportedStatus:'unknown'};expect(observationSchema.safeParse(input).success).toBe(true);expect(observationSchema.safeParse({...input,sourceUrl:''}).success).toBe(false);expect(observationSchema.safeParse({...input,spend:123,roas:3}).success).toBe(false);expect(observationSchema.safeParse({...input,observedDate:'2026-02-30'}).success).toBe(false);});
+ it('validates independent profiles and competitor input',()=>{expect(researchProfileSchema.safeParse({name:'Business',keywords:['robotics']}).success).toBe(true);expect(competitorSchema.safeParse({name:'Company',relationship:'direct',websiteUrl:'https://example.com'}).success).toBe(true);expect(researchProfileSchema.safeParse({name:'Business',workspace:'other'}).success).toBe(false);});
+ it('builds a fixed Meta link with encoded search terms',()=>{const url=new URL(adLibraryLink('example & country=XX','US'));expect(url.hostname).toBe('business.facebook.com');expect(url.searchParams.get('q')).toBe('example & country=XX');expect(url.searchParams.get('country')).toBe('US');});
+});
